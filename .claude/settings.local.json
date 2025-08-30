@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell:*)",
+      "Bash(git config:*)",
+      "Read(C:\\Users\\Dkarpay/**)",
+      "Read(F:\\/**)",
+      "Read(C:\\Program Files\\Git\\etc/**)",
+      "Read(C:\\Program Files\\Git\\etc/**)",
+      "Bash(test:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

@@ -1,0 +1,91 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.hypothesis/
+*.log
+
+# Virtual Environment
+venv/
+ENV/
+env/
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+instance/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-store/
+
+# Frontend build
+frontend/dist/
+frontend/build/
+
+# OCR temp files
+*.tmp
+temp/
+tmp/
+
+# Test fixtures output
+tests/output/
+tests/fixtures/output/
+
+# Poetry
+poetry.lock
+
+# Alembic
+alembic.ini
+
+# ML Models (if downloaded)
+models/
+*.onnx
+*.pt
+*.pth
+*.h5
+*.pkl
+
+# Document uploads (for local testing)
+uploads/
+data/

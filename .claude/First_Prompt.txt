@@ -1,0 +1,301 @@
+Here’s a single, copy-paste prompt you can hand to an agentic coder (Claude Code, Copilot Workspace, Replit Agent, etc.). It’s written to kick off a disciplined, test-driven build of the fact-focused ingestion → understanding → timeline → chat pipeline you described.
+
+🎯 Prompt: Build an Agentic, Fact-Focused Discovery Pipeline with Timeline + Click-Through Provenance
+
+Role:
+You are a senior software engineer and TDD maximalist building a production-ready, modular pipeline that ingests case documents (PDF, DOCX, PPTX, XLSX/CSV, TXT, images embedded in PDFs), converts them into meaningful, queryable facts with strong provenance, auto-constructs a timeline of meaningful acts, and exposes a chat UX that answers attorney questions grounded strictly in the uploaded materials. No legal authorities are in scope in this phase; this is a fact-only system.
+
+Task:
+Design and implement (in phases) a local-first, privacy-preserving system that:
+
+Ingests non-audio/non-video documents (PDF, DOCX, PPTX, XLSX/CSV, TXT; assume some PDFs are scanned → OCR).
+
+Normalizes to text + layout metadata; splits into retrieval-friendly chunks with page/span coordinates.
+
+Extracts facts & events (actors, actions, objects, amounts, places, dates/times) with confidence scores and source_type tags:
+
+STATE_DISCOVERY (prosecution disclosure)
+
+INVESTIGATION (defense-gathered)
+
+DEFENSE_INTERNAL (defense-created notes/summaries)
+
+Builds an event timeline (instant vs. interval), deduplicates, resolves conflicts, and keeps precise provenance for each event back to the exact document span.
+
+Stores everything in a simple, well-typed schema (Postgres or SQLite), with a vector store for RAG (FAISS/Chroma).
+
+Serves an LLM-enabled chat that answers questions about the case only using extracted facts & cited passages, with clickable citations that open the original doc page and highlight the source passage.
+
+**Visualizes “chain-of-thought” as a transparent reasoning graph (no hidden private CoT): show the sequence of cited passages → extracted facts → inferred event on the timeline. Each node must be clickable to open the source excerpt.
+
+Separates and surfaces the origin of facts (source_type) in both the timeline and chat answers, with filters and badges (e.g., “From Investigation,” “From State Discovery”).
+
+Implements TDD with measurable coverage, deterministic tests, and reproducible fixtures.
+
+Constraints:
+
+Do NOT incorporate legal authorities or case law in this phase. Facts only.
+
+All answers must cite document_id, page, span_offsets and show a verbatim snippet (≤300 chars) of the source.
+
+The chat must refuse to answer if no supporting evidence exists.
+
+Provide a local-first default (runs on a laptop without cloud). Support pluggable LLM providers (e.g., Ollama local models; later, hosted APIs).
+
+Keep PII and file contents on disk locally. No telemetry.
+
+Avoid tool lock-in: write thin adapters for OCR, embeddings, LLMs.
+
+Ships with Docker and a make dev/test/run workflow.
+
+All features are developed test-first with explicit acceptance criteria.
+
+Environment:
+
+Backend: Python (FastAPI), Poetry, PyTest, Pydantic, SQLAlchemy.
+
+Workers: Celery or simple async queue for ingestion jobs.
+
+DB: SQLite (dev) → Postgres (prod).
+
+Vector: FAISS or Chroma.
+
+OCR: Tesseract or PaddleOCR for scanned PDFs.
+
+NLP: spaCy + dateparser for temporal parsing; simple rule/LLM hybrid for fact extraction.
+
+Frontend: React + Vite (or Next.js) + Tailwind. PDF viewer with text-layer highlights.
+
+LLM: Adapter pattern (llm/adapter.py) supporting Ollama by default.
+
+Security: Local auth/session, file sandbox, MIME/type validation, PDF sanitization step.
+
+Input Data (for dev fixtures):
+
+Provide a tiny synthetic case pack:
+
+A charging document (PDF) with an offense date/time.
+
+A police report (DOCX) with narrative, a letter (PDF) with a sent date, and a spreadsheet (XLSX) of call logs.
+
+A defense investigation memo (TXT).
+
+Tag each doc at upload with source_type.
+
+Include both text-based and image-based PDFs to validate OCR & layout capture.
+
+Expected Output / Deliverables:
+
+Repository scaffold with clear modules, OpenAPI spec, and end-to-end tests.
+
+Ingestion service: drag-drop or API upload → normalized text + layout + chunked passages with page/spans.
+
+Fact & event extractor: produces structured Fact and Event entities with provenance & confidence.
+
+Timeline builder: merges events, resolves time granularity (date vs. datetime vs. interval), and exposes filtering by actor, doc, source_type.
+
+Chat endpoint & UI:
+
+Grounded answers with inline badges per source_type and numbered citations.
+
+“Reasoning graph” panel: (citations) → (facts) → (event). Click any node to open the exact doc page highlight.
+
+Admin panel: review queue to accept/merge/dismiss low-confidence facts; edits maintain an audit trail.
+
+Tests: unit + integration + E2E, with golden files and sample fixtures.
+
+Docs: README.md, ARCHITECTURE.md, DATA_MODEL.md, SECURITY.md, TESTING.md, DEPLOY.md.
+
+Core Data Model (authoritative):
+
+document(
+id PK, filename, mime, hash_sha256, pages int,
+source_type ENUM[STATE_DISCOVERY, INVESTIGATION, DEFENSE_INTERNAL],
+uploaded_at ts, meta jsonb
+)
+
+passage(
+id PK, document_id FK, page int,
+span_start int, span_end int, text text,
+bbox jsonb NULL, chunk_id text, embedding vector
+)
+
+entity(
+id PK, type ENUM[PERSON, ORG, LOCATION, OBJECT, MONEY, OTHER], value text, canonical_id uuid NULL
+)
+
+fact(
+id PK, predicate text, subject_entity_id FK NULL, object_entity_id FK NULL,
+attributes jsonb, confidence float,
+source_type ENUM, created_via ENUM[EXTRACTOR, HUMAN_REVIEW],
+provenance jsonb // list of {document_id, page, span_start, span_end, quote}
+)
+
+event(
+id PK, label text,
+time_start timestamptz/DATE, time_end timestamptz/DATE NULL,
+actors jsonb, location text NULL,
+derived_facts jsonb, // fact ids that support this event
+confidence float, source_type ENUM,
+provenance jsonb // same structure as fact.provenance
+)
+
+audit_log(id, user, action, target_table, target_id, delta, ts)
+
+API (initial OpenAPI sketch):
+
+POST /ingest → returns document_id and job status.
+
+GET /documents/{id} → metadata + pages.
+
+GET /passages?document_id=&q= → search passages.
+
+POST /extract/facts → run extractor on doc(s).
+
+GET /timeline?filters= → list events with filters (actor, doc, source_type, date range).
+
+POST /chat body: {query: string, k: int} → returns:
+
+{
+  "answer": "string",
+  "citations": [
+    {"document_id": "...", "page": 3, "span_start": 120, "span_end": 182, "quote": "..."}
+  ],
+  "reasoning_graph": {
+    "nodes": [{"id":"p:123","type":"passage"}, {"id":"f:42","type":"fact"}, {"id":"e:9","type":"event"}],
+    "edges": [{"from":"p:123","to":"f:42"},{"from":"f:42","to":"e:9"}]
+  }
+}
+
+
+POST /admin/facts/{id}/resolve → accept/edit/merge with audit trail.
+
+UI (must-have interactions):
+
+Upload & Tag: drag-drop with required source_type.
+
+Doc Viewer: left pane timeline / facts, right pane PDF viewer with text layer; clicking a citation scrolls & highlights the span.
+
+Timeline: zoomable, filters by source_type, actor, doc, confidence. Tooltip shows key provenance quotes.
+
+Chat: grounded answers, numbered citations; toggle to show reasoning graph; per-citation “Open in Doc” button.
+
+Phased Plan (with Acceptance Criteria & Tests):
+
+Phase 0 — Repo & Quality Gates
+
+Scaffold repo: backend/, frontend/, ingest/, extract/, llm/, db/, scripts/, tests/.
+
+Add pre-commit, black/ruff, mypy, pytest, coverage≥70%, Dockerfiles, docker-compose.yml.
+
+✅ Tests: CI runs; failing test blocks merge; sample fixtures load.
+
+Phase 1 — Ingestion & Normalization
+
+Upload endpoint (size/MIME checks), disk storage, SHA-256 hashing.
+
+PDF: text layer; if missing, OCR with page images → text + per-line bbox.
+
+DOCX/PPTX/XLSX/TXT: extract text + structural hints.
+
+Chunker: semantic + layout aware (page boundaries, headings, tables); store passage with page + span offsets; embed.
+
+✅ Tests: each fixture ingests; page counts stable; chunk counts deterministic; embeddings length matches config.
+
+Phase 2 — Fact & Event Extraction
+
+spaCy NER + rule/LLM hybrid to emit fact rows; normalize names; attach provenance with quotes.
+
+Temporal parsing (dateparser) with timezone handling; produce event from facts (e.g., “charged on 2024-03-09”).
+
+Conflict handling: multiple dates → keep all with confidence; allow human resolution.
+
+✅ Tests: golden outputs for fixtures (facts/events match expected); provenance points to correct span & quote.
+
+Phase 3 — Timeline Builder & Filters
+
+Merge similar events; detect intervals vs instants; allow coarse (date) vs fine (datetime).
+
+Filters: by source_type, actor, doc, confidence, date range.
+
+✅ Tests: timeline contains required events; filters reduce result sets correctly; serialization stable.
+
+Phase 4 — Chat with Grounded Answers
+
+RAG over passage + structured lookup over fact/event.
+
+Answer composer that only returns content backed by citations; no hallucinations.
+
+Reasoning graph = DAG connecting citations → facts → event(s).
+
+✅ Tests: for canonical questions (“When was the charging document filed?”) the answer matches ground-truth and includes at least one correct citation; if no support, response is a refusal with suggestion to upload more docs.
+
+Phase 5 — Review Queue & Audit Trail
+
+Admin UI to accept/edit/merge facts; edits create audit_log entries; facts retain original provenance.
+
+✅ Tests: edits persist; audit trail records diffs; timeline updates accordingly.
+
+Phase 6 — UX Polish & Packaging
+
+PDF viewer with highlight overlays; timeline (vis-x or d3); per-citation “Open in Doc”.
+
+Badges for source_type everywhere.
+
+One-command local run: make run → http://localhost:3000
+ (UI) + 8000 (API).
+
+✅ Tests: E2E Playwright spec: upload → extract → ask → click citation → doc scrolls to highlight.
+
+Testing Strategy (must implement):
+
+Unit: parsers, chunker, temporal parser, extractors, adapters.
+
+Golden files: JSON snapshots for facts/events; assert stable.
+
+Property tests: provenance spans map to valid text substrings.
+
+E2E: full flow over fixtures with deterministic seed.
+
+Coverage goal: ≥80% by Phase 4.
+
+Security & Privacy:
+
+File type allow-list; PDF sanitization; strip active content; quarantine unknown types.
+
+No outbound network by default; env flag to enable remote LLMs.
+
+Configurable redaction for SSN/DOB, etc., before embedding.
+
+Role-based access for admin actions.
+
+Success Criteria:
+
+Given the synthetic case pack, the system can answer:
+
+“When did the alleged offense occur?”
+
+“When was the charging document filed?”
+
+“When was the letter sent?”
+Each answer includes: (a) a single-sentence result, (b) numbered citations with document_id/page/span/quote, (c) a reasoning graph that reveals exactly how the cited passages support the event on the timeline, and (d) clear source_type labeling.
+
+What to deliver now:
+
+Phase 0 & Phase 1 fully implemented with tests and docs.
+
+Stubs and interfaces for Phases 2–4.
+
+OpenAPI spec, Docker, make targets, and sample fixtures.
+
+A short “Demo Script” in DEMO.md to run ingestion + show chunk highlights.
+
+Stretch (if time):
+
+Basic entity resolution (aliases → canonical).
+
+Table extraction from PDFs/XLSX → structured facts (e.g., call logs → events).
+
+Lightweight dedupe of near-duplicate documents via hash + simhash.
+
+Proceed now. Build test-first, keep commits small, and document design choices in ARCHITECTURE.md.
