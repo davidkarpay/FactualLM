@@ -1,0 +1,198 @@
+name: Phase 4 - UI Tests
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/phase4-ui.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/phase4-ui.yml'
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: '20'
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: factuallm
+          POSTGRES_PASSWORD: factuallm
+          POSTGRES_DB: factuallm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log Docker info
+        run: |
+          docker --version
+          docker-compose --version
+          docker buildx version
+
+      - name: Build Docker images
+        run: |
+          docker-compose build --parallel
+        env:
+          DOCKER_BUILDKIT: 1
+          COMPOSE_DOCKER_CLI_BUILD: 1
+
+      - name: Start services
+        run: |
+          docker-compose up -d
+          echo "Waiting for services to be ready..."
+          sleep 10
+
+      - name: Run health checks
+        run: |
+          chmod +x scripts/ci_smoke.sh
+          ./scripts/ci_smoke.sh
+        env:
+          BACKEND_URL: http://localhost:8000
+          FRONTEND_URL: http://localhost:5173
+
+      - name: Run database migrations
+        run: |
+          docker-compose exec -T backend alembic upgrade head
+
+      - name: Seed demo data
+        run: |
+          docker-compose exec -T backend python scripts/seed_demo.py
+
+      - name: Run backend tests
+        run: |
+          docker-compose exec -T backend pytest tests/integration/test_demo_smoke.py -v
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: |
+          npm ci
+          npx playwright install chromium
+          npx playwright install-deps chromium
+
+      - name: Run E2E tests
+        working-directory: ./frontend
+        run: |
+          npm run test:e2e
+        env:
+          CI: true
+          PLAYWRIGHT_BROWSERS_PATH: 0
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+      - name: Upload test videos
+        if: failure()
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-videos
+          path: frontend/test-results/
+          retention-days: 7
+
+      - name: Docker logs on failure
+        if: failure()
+        run: |
+          echo "=== Backend logs ==="
+          docker-compose logs backend
+          echo "=== Frontend logs ==="
+          docker-compose logs frontend
+          echo "=== Database logs ==="
+          docker-compose logs db
+
+      - name: Stop services
+        if: always()
+        run: |
+          docker-compose down -v
+
+  smoke-test-production:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build production images
+        run: |
+          docker-compose -f docker-compose.yml build
+        env:
+          DOCKER_BUILDKIT: 1
+
+      - name: Start production stack
+        run: |
+          docker-compose -f docker-compose.yml up -d
+          sleep 20
+
+      - name: Run production smoke tests
+        run: |
+          chmod +x scripts/ci_smoke.sh
+          ./scripts/ci_smoke.sh
+
+      - name: Test API endpoints
+        run: |
+          # Test health
+          curl -f http://localhost:8000/health
+          
+          # Test timeline
+          curl -f "http://localhost:8000/api/v1/timeline?page=1&limit=1"
+          
+          # Test chat
+          curl -X POST http://localhost:8000/api/v1/chat \
+            -H "Content-Type: application/json" \
+            -d '{"query": "test query", "k": 1}' \
+            || echo "Chat endpoint returned expected error for unseeded data"
+
+      - name: Clean up
+        if: always()
+        run: |
+          docker-compose down -v
+
+  notify-success:
+    runs-on: ubuntu-latest
+    needs: [build-and-test, smoke-test-production]
+    if: success()
+    steps:
+      - name: Success notification
+        run: |
+          echo "✅ All Phase 4 UI tests passed!"
+          echo "Build: ${{ github.run_id }}"
+          echo "Commit: ${{ github.sha }}"
+          echo "Branch: ${{ github.ref_name }}"

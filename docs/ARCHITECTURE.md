@@ -132,7 +132,7 @@ class BaseParser(ABC):
 - JSON for data exchange
 - Pagination for large result sets
 
-**Endpoints**:
+**Phase 1 Endpoints**:
 ```
 POST /api/v1/ingest           # Upload and process documents
 GET  /api/v1/documents        # List documents
@@ -140,31 +140,99 @@ GET  /api/v1/documents/{id}   # Get document metadata
 GET  /api/v1/passages         # Search passages
 ```
 
-## Future Architecture (Phase 2+)
+**Phase 2 Endpoints**:
+```
+POST /api/v1/extract/facts    # Extract facts and events from document
+GET  /api/v1/extract/entities # Get extracted entities
+GET  /api/v1/timeline/        # Query timeline with filtering
+GET  /api/v1/timeline/summary # Get timeline statistics
+GET  /api/v1/timeline/events/{id} # Get event details
+```
+
+**Phase 3 Endpoints**:
+```
+POST /api/v1/chat             # Grounded question answering with citations
+POST /api/v1/admin/facts/{id}/resolve # Admin fact resolution
+GET  /api/v1/admin/facts/{id}/audit   # Fact audit trail
+GET  /api/v1/admin/audit      # Recent audit entries
+```
+
+## Phase 2 Architecture (Completed)
 
 ### Fact Extraction Pipeline
 
 ```
-Passages → NER → Entity Resolution → Fact Extraction → Event Generation
+Document Text → Entity Extraction → Fact Templates → Event Detection → Storage
+                      ↓                ↓              ↓
+                   spaCy NER     Rule Patterns   Temporal Parse
+                      ↓                ↓              ↓
+                 Normalization  Provenance Track  Timeline Gen
 ```
 
 **Components**:
-- **Named Entity Recognition**: spaCy-based entity extraction
-- **Entity Resolution**: Canonicalization and alias mapping
-- **Fact Templates**: Rule-based fact pattern matching
-- **Event Synthesis**: Timeline generation from facts
+- **EntityExtractor**: spaCy-based NER with type mapping and normalization
+- **FactExtractor**: Rule-based templates for legal fact patterns  
+- **EventExtractor**: Temporal pattern recognition for timeline events
+- **ExtractionPipeline**: Orchestrator coordinating all extraction steps
+
+## Phase 3 Architecture (Current)
 
 ### Grounded Chat System
 
 ```
-Question → Passage Retrieval → LLM Processing → Answer + Citations
+Question → Retrieval → Evidence Evaluation → Answer Composition → Response
+    ↓         ↓              ↓                    ↓                ↓
+  Query    Passages      Threshold Check      Citations      JSON Response
+ Analysis   Facts         k >= 4 sources      + Graph        + Reasoning
+           Events         Refuse if < k      Generation       Graph
+```
+
+**Chat Flow Diagram**:
+```
+┌─────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   User      │    │   Retrieval     │    │   Composer      │
+│   Query     │───►│   System        │───►│   + LLM         │
+└─────────────┘    │                 │    │                 │
+                   │ • Passages      │    │ • Evidence      │
+                   │ • Facts         │    │   Evaluation    │
+                   │ • Events        │    │ • Citation Gen  │
+                   │ • Scoring       │    │ • Graph Build   │
+                   └─────────────────┘    └─────────────────┘
+                            │                       │
+                            ▼                       ▼
+                   ┌─────────────────┐    ┌─────────────────┐
+                   │   Database      │    │   Response      │
+                   │                 │    │                 │ 
+                   │ • Documents     │    │ • Answer        │
+                   │ • Passages      │    │ • Citations[]   │
+                   │ • Facts         │    │ • ReasonGraph   │
+                   │ • Events        │    │ • Refusal       │
+                   └─────────────────┘    └─────────────────┘
 ```
 
 **Components**:
-- **Vector Search**: Semantic similarity for passage retrieval
-- **LLM Adapter**: Pluggable interface for different LLM providers
-- **Citation Engine**: Precise source tracking for every claim
-- **Refusal System**: Reject questions without evidence
+- **ChatRetriever**: Multi-modal retrieval across passages, facts, and events
+- **ChatComposer**: Evidence evaluation and answer composition with citations
+- **StubAdapter**: Deterministic LLM adapter for testing (default)
+- **OllamaAdapter**: Optional local LLM integration (env-gated)
+- **ReasoningGraph**: DAG showing evidence relationships (passage→fact→event)
+- **Citation Engine**: Precise source tracking with 300-char quote limits
+
+### Admin Resolution System
+
+```
+Fact Review → Admin Action → Audit Log → Updated Fact
+     ↓            ↓             ↓            ↓
+  Human      accept/reject/  Timestamp    Confidence
+ Review      edit/merge      + Context     Update
+```
+
+**Admin Actions**:
+- **accept**: Mark as verified (confidence = 1.0)
+- **reject**: Mark as invalid (confidence = 0.0) 
+- **edit**: Modify properties (predicate, attributes, confidence)
+- **merge**: Combine with another fact, mark as duplicate
+- **audit**: Full trail with user/IP/timestamp for compliance
 
 ## Security Architecture
 

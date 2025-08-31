@@ -1,4 +1,4 @@
-.PHONY: help dev test run lint clean install-backend install-frontend install format coverage security-check
+.PHONY: help dev test run lint clean install-backend install-frontend install format coverage security-check build test-e2e demo seed
 
 help:
 	@echo "FactualLM Development Commands"
@@ -11,6 +11,13 @@ help:
 	@echo "make clean        - Remove generated files"
 	@echo "make coverage     - Generate HTML coverage report"
 	@echo "make security-check - Run security vulnerability scan"
+	@echo ""
+	@echo "Production Commands"
+	@echo "==================="
+	@echo "make build        - Build Docker images"
+	@echo "make demo         - Run full demo (build, run, seed)"
+	@echo "make seed         - Seed demo data"
+	@echo "make test-e2e     - Run Playwright E2E tests"
 
 # Development setup
 dev: install-backend install-frontend
@@ -113,3 +120,54 @@ docker-logs:
 # Documentation
 docs-serve:
 	cd docs && python -m http.server 8080
+
+# Production Commands
+build:
+	@echo "Building Docker images..."
+	docker-compose build
+
+test-e2e:
+	@echo "Running E2E tests..."
+	cd frontend && npm install && npx playwright install chromium
+	cd frontend && npm run test:e2e
+
+seed:
+	@echo "Seeding demo data..."
+	python scripts/seed_demo.py
+
+demo: docker-down build docker-up
+	@echo "Waiting for services to be ready..."
+	@sleep 10
+	@bash scripts/ci_smoke.sh || (echo "Services not ready, waiting more..." && sleep 20 && bash scripts/ci_smoke.sh)
+	@echo ""
+	@echo "Running database migrations..."
+	docker-compose exec backend alembic upgrade head
+	@echo ""
+	@echo "Seeding demo data..."
+	docker-compose exec backend python scripts/seed_demo.py || python scripts/seed_demo.py
+	@echo ""
+	@echo "========================================="
+	@echo "FactualLM Demo Ready!"
+	@echo "========================================="
+	@echo "Frontend: http://localhost:5173"
+	@echo "Backend API: http://localhost:8000"
+	@echo "API Docs: http://localhost:8000/docs"
+	@echo ""
+	@echo "Try these canonical questions:"
+	@echo "1. When was the defendant charged with theft?"
+	@echo "2. Who was involved in the March 4 incident?"
+	@echo "3. What evidence supports the charging document?"
+	@echo ""
+	@echo "Curl examples:"
+	@echo 'curl -X POST http://localhost:8000/api/v1/chat \'
+	@echo '  -H "Content-Type: application/json" \'
+	@echo '  -d "{\"query\": \"When was the defendant charged?\", \"k\": 1}"'
+	@echo ""
+	@echo "To stop: make docker-down"
+
+demo-quick:
+	@echo "Starting demo without rebuild..."
+	docker-compose up -d
+	@sleep 10
+	@bash scripts/ci_smoke.sh
+	@echo "Demo ready at http://localhost:5173"

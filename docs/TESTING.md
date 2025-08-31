@@ -25,11 +25,11 @@ FactualLM follows a comprehensive testing strategy based on Test-Driven Developm
 ### Unit Tests
 **Purpose**: Test individual functions and methods in isolation.
 
-**Coverage**: 70% minimum, aiming for 80%+ in production.
+**Coverage**: 75% minimum (Phase 2), aiming for 80%+ in production.
 
 **Location**: `backend/tests/unit/`
 
-**Examples**:
+**Phase 1 Examples**:
 ```python
 # test_mime_validation.py
 def test_valid_pdf_mime_type(self, sample_pdf_bytes):
@@ -44,6 +44,34 @@ def test_sha256_hash_calculation(self, sample_pdf_bytes):
     calculated_hash = calculate_file_hash(file_obj)
     expected_hash = hashlib.sha256(sample_pdf_bytes).hexdigest()
     assert calculated_hash == expected_hash
+```
+
+**Phase 2 Examples**:
+```python
+# test_extraction/test_entities.py
+def test_extract_persons(self):
+    extractor = EntityExtractor()
+    text = "John Smith was charged by District Attorney Sarah Johnson."
+    
+    entities = extractor.extract(text)
+    
+    person_entities = [e for e in entities if e["type"] == "PERSON"]
+    assert len(person_entities) >= 2
+    names = [e["value"] for e in person_entities]
+    assert "John Smith" in names
+    assert "Sarah Johnson" in names
+
+# test_extraction/test_facts.py
+def test_extract_charging_facts(self):
+    extractor = FactExtractor()
+    text = "The defendant John Smith is hereby charged with theft."
+    entities = [{"type": "PERSON", "value": "John Smith", "span_start": 14, "span_end": 24}]
+    
+    facts = extractor.extract(text, entities)
+    
+    charging_facts = [f for f in facts if f["predicate"] == "charged_with"]
+    assert len(charging_facts) >= 1
+    assert facts[0]["subject_entity"] == "John Smith"
 ```
 
 ### Property-Based Tests
@@ -471,4 +499,127 @@ repos:
 - Balance thoroughness vs speed
 - Parallel test execution where possible
 
-This comprehensive testing strategy ensures FactualLM maintains high quality and reliability throughout development and deployment.
+## Phase 3 Testing: Chat and Admin Endpoints
+
+### Chat Functionality Tests
+
+**Golden File Testing**:
+```bash
+# Run chat integration tests against golden data
+cd backend
+python -m pytest tests/integration/test_chat_loop.py -v
+
+# Test specific golden query
+python -m pytest tests/integration/test_chat_loop.py::test_chat_returns_grounded_answers -v
+```
+
+**Chat Test Structure**:
+- **Golden file**: `tests/fixtures/golden/chat.json` contains expected responses
+- **Integration tests**: Full end-to-end chat flow with real API
+- **Unit tests**: Individual component testing (composer, retrieval, citations)
+- **Property tests**: Citation span bounds and quote length validation
+
+**Switching LLM Adapters**:
+```bash
+# Use deterministic stub (default for tests)
+export USE_OLLAMA=false
+python -m pytest tests/integration/test_chat_loop.py
+
+# Use Ollama adapter (requires Ollama running)
+export USE_OLLAMA=true
+export OLLAMA_MODEL=llama2
+python -m pytest tests/integration/test_chat_loop.py
+```
+
+### Admin Resolution Tests
+
+**Admin Endpoint Tests**:
+```bash
+# Test fact resolution actions
+python -m pytest tests/unit/test_admin_endpoint.py -v
+
+# Test audit trail functionality
+python -m pytest tests/integration/ -k audit -v
+```
+
+**Admin Test Categories**:
+- **Resolution actions**: accept, reject, edit, merge
+- **Audit logging**: Full trail with timestamps and user context
+- **Validation**: Input validation and error handling
+- **Authorization**: Future authentication and role checks
+
+### Chat Component Testing
+
+**Citation Validation**:
+```bash
+# Run citation invariant tests
+python -m pytest tests/unit/test_citation_invariants.py -v
+
+# Property-based citation testing
+python -m pytest tests/property/test_citation_spans.py -v
+```
+
+**Reasoning Graph Testing**:
+```bash
+# Test graph structure validation
+python -m pytest tests/unit/test_reasoning_graph_shape.py -v
+```
+
+**Answer Composition Testing**:
+```bash
+# Test evidence evaluation and refusal logic
+python -m pytest tests/unit/test_chat_answer_selection.py -v
+```
+
+### Chat Test Data
+
+**Golden Chat Responses**:
+The file `tests/fixtures/golden/chat.json` contains deterministic test cases:
+- "When did the alleged offense occur?" → March 4, 2024 at 1:43 AM
+- "When was the charging document filed?" → March 9, 2024  
+- "When was the letter sent?" → April 2, 2024
+
+**Test Documents**:
+Located in `tests/fixtures/documents/`:
+- `charging_doc.txt`: Legal charging document
+- `police_report.txt`: Police incident report
+- `letter.txt`: Attorney correspondence
+- `call_log.csv`: Phone call records
+- `defense_memo.txt`: Defense strategy memo
+
+### Test Execution Commands
+
+**Chat-Specific Tests**:
+```bash
+# All chat tests
+python -m pytest -k chat -v
+
+# Just integration tests
+python -m pytest tests/integration/test_chat_loop.py -v
+
+# Just citation validation
+python -m pytest tests/unit/test_citation_invariants.py -v
+
+# Just reasoning graph tests  
+python -m pytest tests/unit/test_reasoning_graph_shape.py -v
+```
+
+**Admin-Specific Tests**:
+```bash
+# All admin tests
+python -m pytest -k admin -v
+
+# Fact resolution tests
+python -m pytest tests/unit/test_admin_endpoint.py -v
+```
+
+**Full Test Suite**:
+```bash
+# Run all Phase 3 tests
+make test-phase3
+
+# Or manually:
+python -m pytest tests/unit/test_chat* tests/unit/test_admin* tests/integration/test_chat_loop.py -v
+```
+
+This comprehensive testing strategy ensures FactualLM maintains high quality and reliability throughout development and deployment, with specific focus on chat grounding, citation accuracy, and administrative audit trails.

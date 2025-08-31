@@ -1,0 +1,84 @@
+[
+  {
+    "predicate": "charged_with",
+    "subject_entity": "John Smith",
+    "object_entity": "Theft in the Second Degree",
+    "attributes": {
+      "case_number": "CR-2024-001234",
+      "incident_date": "2024-03-04"
+    },
+    "confidence": 0.95,
+    "source_type": "STATE_DISCOVERY",
+    "created_via": "EXTRACTOR",
+    "provenance": [
+      {
+        "document_id": "charging_doc.txt",
+        "page": 1,
+        "span_start": 102,
+        "span_end": 180,
+        "quote": "The defendant John Smith is hereby charged with the following offense"
+      }
+    ]
+  },
+  {
+    "predicate": "victim_of",
+    "subject_entity": "Jane Doe",
+    "object_entity": "Theft",
+    "attributes": {
+      "property_stolen": "purse",
+      "location": "123 Main Street"
+    },
+    "confidence": 0.90,
+    "source_type": "STATE_DISCOVERY", 
+    "created_via": "EXTRACTOR",
+    "provenance": [
+      {
+        "document_id": "police_report.txt",
+        "page": 1,
+        "span_start": 290,
+        "span_end": 350,
+        "quote": "The victim, Jane Doe, reported that her purse was stolen"
+      }
+    ]
+  },
+  {
+    "predicate": "represents",
+    "subject_entity": "Lisa Chen",
+    "object_entity": "John Smith", 
+    "attributes": {
+      "role": "Defense Attorney"
+    },
+    "confidence": 0.95,
+    "source_type": "STATE_DISCOVERY",
+    "created_via": "EXTRACTOR",
+    "provenance": [
+      {
+        "document_id": "letter.txt",
+        "page": 1,
+        "span_start": 550,
+        "span_end": 580,
+        "quote": "Attorney for John Smith"
+      }
+    ]
+  },
+  {
+    "predicate": "filed_by",
+    "subject_entity": "Charging Document",
+    "object_entity": "District Attorney Sarah Johnson",
+    "attributes": {
+      "court": "Superior Court of Los Angeles County"
+    },
+    "confidence": 0.92,
+    "source_type": "STATE_DISCOVERY",
+    "created_via": "EXTRACTOR", 
+    "provenance": [
+      {
+        "document_id": "charging_doc.txt",
+        "page": 1,
+        "span_start": 250,
+        "span_end": 290,
+        "quote": "Filed by: District Attorney Sarah Johnson"
+      }
+    ]
+  }
+]

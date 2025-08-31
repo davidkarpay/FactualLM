@@ -1,0 +1,74 @@
+[
+  {
+    "label": "Theft Incident",
+    "time_start": "2024-03-04T01:43:00",
+    "time_end": null,
+    "actors": ["John Smith", "Jane Doe"],
+    "location": "123 Main Street, Los Angeles, CA 90210",
+    "confidence": 0.95,
+    "source_type": "STATE_DISCOVERY",
+    "provenance": [
+      {
+        "document_id": "police_report.txt",
+        "page": 1,
+        "span_start": 156,
+        "span_end": 193,
+        "quote": "On March 4, 2024 at 1:43 AM, officers"
+      }
+    ]
+  },
+  {
+    "label": "Charging Document Filed",
+    "time_start": "2024-03-09",
+    "time_end": null,
+    "actors": ["District Attorney Sarah Johnson"],
+    "location": "Superior Court of Los Angeles County",
+    "confidence": 0.98,
+    "source_type": "STATE_DISCOVERY",
+    "provenance": [
+      {
+        "document_id": "charging_doc.txt", 
+        "page": 1,
+        "span_start": 66,
+        "span_end": 100,
+        "quote": "Information filed on March 9, 2024."
+      }
+    ]
+  },
+  {
+    "label": "Letter Sent",
+    "time_start": "2024-04-02",
+    "time_end": null,
+    "actors": ["Lisa Chen"],
+    "location": null,
+    "confidence": 0.90,
+    "source_type": "STATE_DISCOVERY",
+    "provenance": [
+      {
+        "document_id": "letter.txt",
+        "page": 1,
+        "span_start": 115,
+        "span_end": 154,
+        "quote": "This letter is sent on April 2, 2024"
+      }
+    ]
+  },
+  {
+    "label": "Witness Call Made",
+    "time_start": "2024-03-05T09:15:00",
+    "time_end": null,
+    "actors": [],
+    "location": null,
+    "confidence": 0.85,
+    "source_type": "INVESTIGATION",
+    "provenance": [
+      {
+        "document_id": "call_log.csv",
+        "page": 1,
+        "span_start": 92,
+        "span_end": 135,
+        "quote": "2024-03-05 09:15:00,555-123-4567,555-987"
+      }
+    ]
+  }
+]

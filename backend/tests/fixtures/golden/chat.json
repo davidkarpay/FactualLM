@@ -1,0 +1,68 @@
+[
+  {
+    "query": "When did the alleged offense occur?",
+    "answer": "The alleged offense occurred on March 4, 2024 at 1:43 AM.",
+    "citations": [
+      {
+        "document_id": "police_report.txt",
+        "page": 1,
+        "span_start": 156,
+        "span_end": 193,
+        "quote": "On March 4, 2024 at 1:43 AM, officers"
+      }
+    ],
+    "reasoning_graph": {
+      "nodes": [
+        {"id": "p:101", "type": "passage", "label": "Incident report text"},
+        {"id": "e:201", "type": "event", "label": "Theft Incident"}
+      ],
+      "edges": [
+        {"from": "p:101", "to": "e:201"}
+      ]
+    }
+  },
+  {
+    "query": "When was the charging document filed?",
+    "answer": "The charging document was filed on March 9, 2024.",
+    "citations": [
+      {
+        "document_id": "charging_doc.txt",
+        "page": 1,
+        "span_start": 102,
+        "span_end": 180,
+        "quote": "Information filed on March 9, 2024."
+      }
+    ],
+    "reasoning_graph": {
+      "nodes": [
+        {"id": "p:102", "type": "passage", "label": "Charging document text"},
+        {"id": "e:202", "type": "event", "label": "Charging Document Filed"}
+      ],
+      "edges": [
+        {"from": "p:102", "to": "e:202"}
+      ]
+    }
+  },
+  {
+    "query": "When was the letter sent?",
+    "answer": "The letter was sent on April 2, 2024.",
+    "citations": [
+      {
+        "document_id": "letter.txt",
+        "page": 1,
+        "span_start": 60,
+        "span_end": 90,
+        "quote": "sent on April 2, 2024"
+      }
+    ],
+    "reasoning_graph": {
+      "nodes": [
+        {"id": "p:103", "type": "passage", "label": "Letter text"},
+        {"id": "e:203", "type": "event", "label": "Letter Sent"}
+      ],
+      "edges": [
+        {"from": "p:103", "to": "e:203"}
+      ]
+    }
+  }
+]

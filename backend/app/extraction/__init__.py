@@ -1,0 +1,1 @@
+"""Extraction pipeline for facts and events from documents."""

@@ -134,7 +134,7 @@ assert passage.text == original_document_text[passage.span_start:passage.span_en
 - Expert witness reports
 - Case research
 
-## Phase 2: Fact Extraction (Future)
+## Phase 2: Fact Extraction (Current)
 
 ### Entity Table
 
@@ -143,25 +143,37 @@ Extracted entities with canonicalization support.
 ```sql
 CREATE TABLE entities (
     id INTEGER PRIMARY KEY,
-    type VARCHAR(50) NOT NULL,
+    type ENUM('PERSON', 'ORG', 'LOCATION', 'OBJECT', 'MONEY', 'OTHER') NOT NULL,
     value VARCHAR(255) NOT NULL,
     canonical_id INTEGER REFERENCES entities(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX idx_entities_type_value ON entities(type, value);
+CREATE INDEX idx_entities_type ON entities(type);
+CREATE INDEX idx_entities_value ON entities(value);
 CREATE INDEX idx_entities_canonical_id ON entities(canonical_id);
 ```
 
 **Entity Types**:
-- `PERSON`: John Doe, Officer Smith
-- `ORGANIZATION`: Police Department, ABC Corporation
-- `LOCATION`: 123 Main Street, City Hall
-- `DATE`: 2024-01-10, January 10th
-- `TIME`: 10:30 PM, morning
-- `AMOUNT`: $500, 25 grams
-- `VEHICLE`: Blue Honda Civic, License ABC123
-- `DOCUMENT`: Case #12345, Report R-2024-001
+- `PERSON`: John Smith, Officer Wilson, District Attorney Sarah Johnson
+- `ORG`: Police Department, District Attorney's Office, Superior Court
+- `LOCATION`: 123 Main Street, Los Angeles County, Superior Court
+- `OBJECT`: purse, vehicle, evidence
+- `MONEY`: $500, $1000
+- `OTHER`: Case numbers, report numbers, other identifiers
+
+**Entity Normalization**: All entities are normalized (lowercase, punctuation removed) for canonicalization.
+
+**Entity Example**:
+```json
+{
+    "id": 501,
+    "type": "PERSON",
+    "value": "John Smith",
+    "canonical_id": null,
+    "created_at": "2024-03-15T14:30:00Z"
+}
+```
 
 ### Fact Table
 
@@ -175,8 +187,8 @@ CREATE TABLE facts (
     object_entity_id INTEGER REFERENCES entities(id),
     attributes_json JSON DEFAULT '{}',
     confidence FLOAT DEFAULT 1.0,
-    source_type VARCHAR(50) NOT NULL,
-    created_via VARCHAR(50) DEFAULT 'extraction',
+    source_type ENUM('STATE_DISCOVERY', 'INVESTIGATION', 'DEFENSE_INTERNAL') NOT NULL,
+    created_via ENUM('EXTRACTOR', 'HUMAN_REVIEW') DEFAULT 'EXTRACTOR',
     provenance_json JSON DEFAULT '[]',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -186,27 +198,35 @@ CREATE INDEX idx_facts_confidence ON facts(confidence);
 CREATE INDEX idx_facts_source_type ON facts(source_type);
 ```
 
+**Fact Predicates**:
+- `charged_with`: Person charged with offense
+- `filed_by`: Document filed by person/organization
+- `represents`: Attorney represents client
+- `victim_of`: Person is victim of crime
+- `occurred_at`: Event occurred at location
+
 **Fact Examples**:
 ```json
 {
     "id": 1001,
-    "predicate": "responded_to_call",
-    "subject_entity_id": 501,  // Officer Smith
-    "object_entity_id": 502,   // 123 Main Street
+    "predicate": "charged_with",
+    "subject_entity_id": 501,  // John Smith
+    "object_entity_id": null,  // "Theft in the Second Degree" (not entity)
+    "object_entity": "Theft in the Second Degree",
     "attributes": {
-        "time": "2024-01-10T22:30:00",
-        "call_type": "domestic_disturbance"
+        "case_number": "CR-2024-001234",
+        "incident_date": "2024-03-04"
     },
     "confidence": 0.95,
     "source_type": "STATE_DISCOVERY",
-    "created_via": "spacy_extraction",
+    "created_via": "EXTRACTOR",
     "provenance": [
         {
-            "document_id": 1,
-            "passage_id": 101,
-            "span_start": 1450,
-            "span_end": 1550,
-            "quote": "Officer Smith responded to a domestic disturbance call at 123 Main Street"
+            "document_id": "charging_doc.txt",
+            "page": 1,
+            "span_start": 102,
+            "span_end": 180,
+            "quote": "The defendant John Smith is hereby charged with the following offense"
         }
     ]
 }
@@ -214,7 +234,7 @@ CREATE INDEX idx_facts_source_type ON facts(source_type);
 
 ### Event Table
 
-Timeline events derived from facts.
+Timeline events derived from temporal patterns.
 
 ```sql
 CREATE TABLE events (
@@ -226,41 +246,139 @@ CREATE TABLE events (
     location VARCHAR(255),
     derived_fact_ids JSON DEFAULT '[]',
     confidence FLOAT DEFAULT 1.0,
-    source_type VARCHAR(50) NOT NULL,
+    source_type ENUM('STATE_DISCOVERY', 'INVESTIGATION', 'DEFENSE_INTERNAL') NOT NULL,
     provenance_json JSON DEFAULT '[]',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_events_time_start ON events(time_start);
+CREATE INDEX idx_events_time_end ON events(time_end);
+CREATE INDEX idx_events_label ON events(label);
 CREATE INDEX idx_events_confidence ON events(confidence);
 CREATE INDEX idx_events_source_type ON events(source_type);
 ```
+
+**Event Labels**:
+- `Theft Incident`: Criminal incident
+- `Charging Document Filed`: Legal filing
+- `Letter Sent`: Communication
+- `Police Response`: Law enforcement action
 
 **Event Example**:
 ```json
 {
     "id": 2001,
-    "label": "Police Response to Domestic Call",
-    "time_start": "2024-01-10T22:30:00",
-    "time_end": "2024-01-10T23:45:00",
-    "actors": ["Officer Smith", "Dispatcher Jones"],
-    "location": "123 Main Street",
-    "derived_fact_ids": [1001, 1002, 1003],
-    "confidence": 0.92,
+    "label": "Theft Incident",
+    "time_start": "2024-03-04T01:43:00",
+    "time_end": null,
+    "actors": ["John Smith", "Jane Doe"],
+    "location": "123 Main Street, Los Angeles, CA 90210",
+    "derived_fact_ids": [],
+    "confidence": 0.95,
     "source_type": "STATE_DISCOVERY",
     "provenance": [
         {
-            "document_id": 1,
-            "passages": [101, 102, 103],
-            "supporting_facts": [1001, 1002, 1003]
+            "document_id": "police_report.txt",
+            "page": 1,
+            "span_start": 156,
+            "span_end": 193,
+            "quote": "On March 4, 2024 at 1:43 AM, officers"
         }
     ]
 }
 ```
 
-## Phase 3: Grounded Chat (Future)
+## Phase 3: Grounded Chat (Current)
 
-### Chat Session Table
+### Reasoning Graph Schema
+
+Reasoning graphs show evidence relationships in chat responses, forming directed acyclic graphs (DAGs) that trace from passages through facts to events.
+
+**Graph Structure**:
+```json
+{
+  "nodes": [
+    {
+      "id": "p:{passage_id}",
+      "type": "passage",
+      "label": "Brief description of passage content"
+    },
+    {
+      "id": "f:{fact_id}",
+      "type": "fact", 
+      "label": "Fact predicate and key entities"
+    },
+    {
+      "id": "e:{event_id}",
+      "type": "event",
+      "label": "Event description with timestamp"
+    }
+  ],
+  "edges": [
+    {
+      "from": "p:{passage_id}",
+      "to": "f:{fact_id}"
+    },
+    {
+      "from": "f:{fact_id}",
+      "to": "e:{event_id}"
+    }
+  ]
+}
+```
+
+**Node Types**:
+- **passage**: Source text passages from documents
+- **fact**: Extracted structured facts (predicates + entities)
+- **event**: Timeline events with temporal information
+
+**Graph Invariants**:
+- All node IDs must be unique within the graph
+- All edge endpoints must reference existing node IDs
+- Graph must form a DAG (no cycles allowed)
+- Node types restricted to {passage, fact, event}
+- Edges typically flow: passage → fact → event
+
+**Node ID Format**:
+- Passages: `p:{passage_id}` (e.g., "p:123")
+- Facts: `f:{fact_id}` (e.g., "f:42")  
+- Events: `e:{event_id}` (e.g., "e:7")
+
+### Audit Trail Table
+
+Administrative actions tracking for compliance and accountability.
+
+```sql
+CREATE TABLE audit_log (
+    id INTEGER PRIMARY KEY,
+    timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    user_id VARCHAR(100),
+    action VARCHAR(100) NOT NULL,
+    resource_type VARCHAR(50) NOT NULL,
+    resource_id INTEGER NOT NULL,
+    old_values JSON,
+    new_values JSON,
+    ip_address VARCHAR(50),
+    user_agent VARCHAR(255)
+);
+
+CREATE INDEX idx_audit_timestamp ON audit_log(timestamp);
+CREATE INDEX idx_audit_resource ON audit_log(resource_type, resource_id);
+```
+
+**Audit Actions**:
+- **accept**: Mark fact as verified (confidence = 1.0)
+- **reject**: Mark fact as invalid (confidence = 0.0)
+- **edit**: Modify fact properties
+- **merge**: Combine facts and mark duplicate
+
+**Compliance Features**:
+- Full before/after state capture
+- User and IP tracking for accountability  
+- Immutable audit trail (append-only)
+- Timestamp precision for legal requirements
+
+### Chat Session Table (Future)
 
 ```sql
 CREATE TABLE chat_sessions (
@@ -271,7 +389,7 @@ CREATE TABLE chat_sessions (
 );
 ```
 
-### Chat Message Table
+### Chat Message Table (Future)
 
 ```sql
 CREATE TABLE chat_messages (
@@ -285,30 +403,34 @@ CREATE TABLE chat_messages (
 );
 ```
 
-### Admin Review Table
-
-```sql
-CREATE TABLE fact_reviews (
-    id INTEGER PRIMARY KEY,
-    fact_id INTEGER NOT NULL REFERENCES facts(id),
-    reviewer_id VARCHAR(100),
-    action VARCHAR(20) NOT NULL, -- 'accept', 'reject', 'edit', 'merge'
-    notes TEXT,
-    original_data JSON,
-    reviewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
-
 ## Data Relationships
 
 ```
 Documents (1) ←→ (N) Passages
-    ↓
+    ↓ (M:N)
 Facts (N) ←→ (N) Entities (via subject/object)
-    ↓
-Events (1) ←→ (N) Facts (via derived_fact_ids)
-    ↓
-Chat Citations → Facts/Passages/Events
+    ↓ (M:N)
+Events (independent extraction from text)
+    ↓ (M:N)
+Documents ←→ Facts/Events (via association tables)
+```
+
+### Association Tables
+
+```sql
+-- Many-to-many: Facts can reference multiple documents
+CREATE TABLE fact_documents (
+    fact_id INTEGER REFERENCES facts(id),
+    document_id INTEGER REFERENCES documents(id),
+    PRIMARY KEY (fact_id, document_id)
+);
+
+-- Many-to-many: Events can reference multiple documents
+CREATE TABLE event_documents (
+    event_id INTEGER REFERENCES events(id),
+    document_id INTEGER REFERENCES documents(id),
+    PRIMARY KEY (event_id, document_id)
+);
 ```
 
 ## Data Integrity Rules

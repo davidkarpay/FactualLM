@@ -1,0 +1,5 @@
+timestamp,caller_id,recipient_id,duration_seconds,call_type,notes
+2024-03-05 09:15:00,555-123-4567,555-987-6543,180,outgoing,"Called witness Jane Doe"
+2024-03-05 14:30:00,555-987-6543,555-123-4567,120,incoming,"Return call from Jane Doe"
+2024-03-06 10:00:00,555-555-0001,555-123-4567,300,incoming,"Call from DA office"
+2024-03-07 16:45:00,555-123-4567,555-555-0002,90,outgoing,"Called client John Smith"
